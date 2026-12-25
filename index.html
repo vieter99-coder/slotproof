@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>SlotProof · 谁把工单给了谁？</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f5f1;color:#1a332f;font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:950px;padding:25px;margin:auto}
+header,footer,.top,.path{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid #ccd5d0;padding-bottom:16px}
+b{font-size:22px;letter-spacing:-.7px}
+small,code,select,textarea,#verdict{font-family:Consolas,monospace}
+small{color:#42615b;letter-spacing:1.35px;font-size:12px}
+h1{font-size:clamp(31px,5vw,52px);letter-spacing:-1.6px;line-height:1.08;margin:32px 0 12px}
+p{margin:8px 0 20px}
+.area{padding:24px;background:white;border:1px solid #d8dfdb;border-radius:16px;margin:20px 0}
+select,textarea{padding:11px;border:1px solid #acbdb5;border-radius:6px;background:#fbfcfa;color:inherit;max-width:100%;font-size:16px}
+textarea{display:block;width:100%;line-height:1.55;resize:vertical;margin:7px 0 17px}
+.path{gap:18px;padding:22px 0}
+.person{padding:10px 16px;border-radius:8px;text-align:center;background:#eff6f3;min-width:110px}
+.arrow{flex:1;text-align:center;font-weight:600;border-bottom:2px solid #17765f;position:relative;margin-bottom:18px}
+.arrow:after{content:"";position:absolute;right:-1px;bottom:-6px;border-left:10px solid #17765f;border-block:5px solid transparent}
+.tip{font-size:14px;color:#52665f;margin-bottom:0}
+#verdict{font-weight:bold;padding:5px 12px;border-radius:8px;font-size:14px;color:#12694d;background:#e5f6ed}
+#verdict[data-state="BLOCK"]{color:#982d21;background:#ffe6df}
+#verdict[data-state="REVIEW"]{color:#765500;background:#fff1c8}
+#rendered{font-size:21px;margin-bottom:8px;font-weight:600}
+#reason{margin:0}
+details{margin:14px 0;overflow-wrap:anywhere}
+summary{cursor:pointer;font-weight:600}
+code{font-size:14px;overflow-wrap:anywhere}
+footer{margin:30px 0}a{color:#16604e}
+@media(max-width:580px){main{padding:16px}.area{padding:16px}.person{min-width:74px;padding:8px}.path{gap:9px}.top,footer{align-items:flex-start;flex-direction:column}}
+</style>
+<main>
+<header><b>SlotProof</b><small>EN → 简中 &nbsp; / &nbsp; OFFLINE</small></header>
+<h1>Who handed it to whom?</h1>
+<p>Three perfectly matched placeholders can still send a ticket the wrong way.<br><span lang="zh">变量一个没少，交接方向却可能翻反。切换示例或直接编辑中文文案。</span></p>
+<section class="area">
+<div class="top"><small>EXPECTED HANDOFF · 预期方向</small>
+<select aria-label="Scenario" id="scenario"><option value="2">Swapped roles · 方向颠倒</option><option value="0">Sender first · 发送人在前</option><option value="1">Recipient first · 接收人在前</option><option value="3">Swapped recipient first · 接收句颠倒</option><option value="5">New wording · 新句式</option></select></div>
+<div class="path"><div class="person"><b>林岚</b><br><small>SENDER</small></div><div class="arrow">TK-204</div><div class="person"><b>周宁</b><br><small>RECIPIENT</small></div></div>
+<small>ENGLISH SOURCE</small><p><code>{sender} assigned {ticket} to {recipient}.</code></p>
+<label for="target"><small>EDIT TRANSLATION · 修改译文</small></label>
+<textarea id="target" rows="2" lang="zh" maxlength="500" spellcheck="false"></textarea>
+<div aria-live="polite"><div class="top"><small>RENDERED · 实际显示</small><span id="verdict"></span></div>
+<p id="rendered" lang="zh"></p><p id="reason"></p></div>
+</section>
+<details open><summary>What did Knolo verify?</summary>
+<p class="tip">The saved receipts link three rule lookups to this image. The browser runs a local copy of those rules. Your edits stay here and do not create a new receipt. A pass covers slots, branch coverage and two handoff frames. It cannot certify meaning in other messages.</p>
+<div id="links"></div><p><small>IMAGE SHA-256</small><br><code id="pin"></code></p></details>
+<details><summary>All 15 fixture decisions · 全部样例</summary><div id="cases"></div></details>
+<footer><small>ORIGINAL SYNTHETIC DATA</small><a href="README.md">Reproduce with Node.js ↗</a></footer>
+</main>
+<script>
+// Pure, bounded catalog checks. The input is flat JSON, not executable templates.
+function parseRule(term, text) {
+  const lines = text.split(/\r?\n/).filter(line => line.startsWith('RULE '))
+  if (lines.length !== 1) throw Error('Expected exactly one machine rule for ' + term)
+  const rule = JSON.parse(lines[0].slice(5))
+  if (rule.id !== term) throw Error('Mismatched rule id: ' + term)
+  if (term === 'slotledger' && (rule.pattern !== '[{]([A-Za-z][A-Za-z0-9_]*)[}]' ||
+      rule.reserved !== '{}｛｝')) throw Error('Unsupported token dialect')
+  if (term === 'relaydirection' && (!Array.isArray(rule.approved) || !rule.approved.length ||
+      rule.approved.some(x => typeof x !== 'string' || !x.includes('{')))) throw Error('Missing frames')
+  if (term === 'branchmatrix' && (!Array.isArray(rule.keys) || !rule.keys.includes('handoff') ||
+      new Set(rule.keys).size !== rule.keys.length)) throw Error('Invalid branch list')
+  return rule
+}
+
+function parse(text, policy) {
+  const slots = []
+  const fragments = []
+  let start = 0
+  for (const m of text.matchAll(new RegExp(policy.pattern, 'gu'))) {
+    fragments.push(text.slice(start,m.index))
+    slots.push(m[1])
+    start = m.index + m[0].length
+  }
+  fragments.push(text.slice(start))
+  if (fragments.some(f => [...f].some(ch => policy.reserved.includes(ch)))) return null
+  return {slots, frame:JSON.stringify(fragments)}
+}
+
+function inspect(en, zh, rules) {
+  const {slotledger,branchmatrix,relaydirection} = rules
+  const defects = []
+  const add = (key,code,rule,detail) => defects.push({key,code,rule,detail})
+  const same = (a,b) => JSON.stringify(a) === JSON.stringify(b)
+  if (!same(Object.keys(en).sort(),[...branchmatrix.keys].sort()) ||
+      en.handoff !== relaydirection.source) throw Error('Unrecognized source contract')
+  for (const key of branchmatrix.keys) {
+    const src = parse(en[key],slotledger)
+    if (!src || !en[key].trim()) throw Error('Invalid source: ' + key)
+    if (!Object.hasOwn(zh,key)) { add(key,'MISSING','branchmatrix','No entry'); continue }
+    if (typeof zh[key] !== 'string' || !zh[key].trim()) { add(key,'EMPTY','branchmatrix','No usable text'); continue }
+    const dst = parse(zh[key],slotledger)
+    if (!dst) { add(key,'SYNTAX','slotledger','Malformed or non-ASCII braces'); continue }
+    const want = [...src.slots].sort(), got = [...dst.slots].sort()
+    if (!same(want,got)) {
+      add(key,'COUNT','slotledger','Expected ['+want.join(', ')+'], found ['+got.join(', ')+']')
+      continue
+    }
+    if (key !== 'handoff') continue
+    const known = relaydirection.approved.map(t=>parse(t,slotledger)).find(t=>t?.frame === dst.frame)
+    if (!known) {
+      add(key,'FRAME','relaydirection','Unknown wording. Send to bilingual review.')
+    } else if (!same(known.slots,dst.slots)) {
+      add(key,'ROLE','relaydirection','Expected '+known.slots.join(' → ')+', found '+dst.slots.join(' → '))
+    }
+  }
+  for(const key of Object.keys(zh).sort()) {
+    if(!branchmatrix.keys.includes(key)) add(key,'EXTRA','branchmatrix','Not part of the source contract')
+  }
+  const verdict = defects.some(d=>d.code !== 'FRAME') ? 'BLOCK' : defects.length ? 'REVIEW' : 'PASS'
+  return {verdict,defects}
+}
+
+function runCases(catalog, rules) {
+  return catalog.cases.map(item=>{
+    const target = {...catalog.zh}
+    for (const [key,value] of Object.entries(item.patch)) {
+      if (value === null) delete target[key]
+      else target[key] = value
+    }
+    const result = inspect(catalog.en,target,rules)
+    const correct = result.verdict === item.expect &&
+      JSON.stringify(result.defects.map(x=>x.code)) === JSON.stringify(item.codes)
+    if (!correct) throw Error('Unexpected finding in '+item.id+': '+JSON.stringify(result))
+    const rendered = target.handoff.replace(/\{(\w+)\}/g, (all,k)=>catalog.sample[k] ?? all)
+    return {id:item.id,...result,rendered}
+  })
+}
+
+const {rules,catalog,report,pin}={"rules":{"relaydirection":{"id":"relaydirection","source":"{sender} assigned {ticket} to {recipient}.","approved":["{sender} 将 {ticket} 转给了 {recipient}。","{recipient} 收到了 {sender} 转来的 {ticket}。"]},"slotledger":{"id":"slotledger","pattern":"[{]([A-Za-z][A-Za-z0-9_]*)[}]","reserved":"{}｛｝"},"branchmatrix":{"id":"branchmatrix","keys":["handoff","queue.one","queue.other","reminder"]}},"catalog":{"en":{"handoff":"{sender} assigned {ticket} to {recipient}.","queue.one":"{recipient} has {count} open ticket.","queue.other":"{recipient} has {count} open tickets.","reminder":"Open {ticket}. Include {ticket} in the reply."},"zh":{"handoff":"{sender} 将 {ticket} 转给了 {recipient}。","queue.one":"{recipient} 有 {count} 张待处理工单。","queue.other":"{recipient} 有 {count} 张待处理工单。","reminder":"打开 {ticket}，回复时附上 {ticket}。"},"sample":{"sender":"林岚","recipient":"周宁","ticket":"TK-204","count":"3"},"cases":[{"id":"direct","patch":{},"expect":"PASS","codes":[]},{"id":"recipient-first","patch":{"handoff":"{recipient} 收到了 {sender} 转来的 {ticket}。"},"expect":"PASS","codes":[]},{"id":"roles-reversed","patch":{"handoff":"{recipient} 将 {ticket} 转给了 {sender}。"},"expect":"BLOCK","codes":["ROLE"]},{"id":"recipient-first-reversed","patch":{"handoff":"{sender} 收到了 {recipient} 转来的 {ticket}。"},"expect":"BLOCK","codes":["ROLE"]},{"id":"ticket-as-actor","patch":{"handoff":"{ticket} 将 {sender} 转给了 {recipient}。"},"expect":"BLOCK","codes":["ROLE"]},{"id":"novel-phrasing","patch":{"handoff":"{ticket} 由 {sender} 交接给 {recipient}。"},"expect":"REVIEW","codes":["FRAME"]},{"id":"wide-braces","patch":{"queue.one":"{recipient} 有 ｛count｝ 张待处理工单。"},"expect":"BLOCK","codes":["SYNTAX"]},{"id":"repeated-slot","patch":{"reminder":"打开 {ticket}，回复时附上工单号。"},"expect":"BLOCK","codes":["COUNT"]},{"id":"case-sensitive","patch":{"queue.other":"{recipient} 有 {Count} 张待处理工单。"},"expect":"BLOCK","codes":["COUNT"]},{"id":"missing-branch","patch":{"queue.other":null},"expect":"BLOCK","codes":["MISSING"]},{"id":"empty-branch","patch":{"queue.one":"   "},"expect":"BLOCK","codes":["EMPTY"]},{"id":"extra-key","patch":{"queue.zero":"暂无待处理工单。"},"expect":"BLOCK","codes":["EXTRA"]},{"id":"cross-branch","patch":{"queue.one":"{recipient} 有待处理工单。","queue.other":"{recipient} 有 {count} 张待处理工单，合计 {count} 张。"},"expect":"BLOCK","codes":["COUNT","COUNT"]},{"id":"compound","patch":{"handoff":"{ticket} 来自 {sender}，交给 {recipient}。","reminder":"打开 {{ticket}}。"},"expect":"BLOCK","codes":["FRAME","SYNTAX"]},{"id":"outside-scope","patch":{"queue.one":"{recipient} 已完成 {count} 张工单。"},"expect":"PASS","codes":[]}]},"report":{"links":{"relaydirection":{"objectId":"sha256-6f4d56af2a787f10ff1aee9f051735986a3284a0d46d0a4dfcda24d2bdc9b0d9","receipt":"qr_60e7c94cea56490eb8cd4168"},"slotledger":{"objectId":"sha256-526a7ceb04fe57afa57368716bca8ff1333f6b6ffd6f398fad78a9c9971d1238","receipt":"qr_dffba8cc1b554976acca3f12"},"branchmatrix":{"objectId":"sha256-21a3465a3fa454cd74057977c29c5723b7976be3fa9cf06c7a0dcfa33a97ccc1","receipt":"qr_810ac3b6c70d41a384586397"}},"rows":[{"id":"direct","verdict":"PASS","defects":[],"rendered":"林岚 将 TK-204 转给了 周宁。"},{"id":"recipient-first","verdict":"PASS","defects":[],"rendered":"周宁 收到了 林岚 转来的 TK-204。"},{"id":"roles-reversed","verdict":"BLOCK","defects":[{"key":"handoff","code":"ROLE","rule":"relaydirection","detail":"Expected sender → ticket → recipient, found recipient → ticket → sender"}],"rendered":"周宁 将 TK-204 转给了 林岚。"},{"id":"recipient-first-reversed","verdict":"BLOCK","defects":[{"key":"handoff","code":"ROLE","rule":"relaydirection","detail":"Expected recipient → sender → ticket, found sender → recipient → ticket"}],"rendered":"林岚 收到了 周宁 转来的 TK-204。"},{"id":"ticket-as-actor","verdict":"BLOCK","defects":[{"key":"handoff","code":"ROLE","rule":"relaydirection","detail":"Expected sender → ticket → recipient, found ticket → sender → recipient"}],"rendered":"TK-204 将 林岚 转给了 周宁。"},{"id":"novel-phrasing","verdict":"REVIEW","defects":[{"key":"handoff","code":"FRAME","rule":"relaydirection","detail":"Unknown wording. Send to bilingual review."}],"rendered":"TK-204 由 林岚 交接给 周宁。"},{"id":"wide-braces","verdict":"BLOCK","defects":[{"key":"queue.one","code":"SYNTAX","rule":"slotledger","detail":"Malformed or non-ASCII braces"}],"rendered":"林岚 将 TK-204 转给了 周宁。"},{"id":"repeated-slot","verdict":"BLOCK","defects":[{"key":"reminder","code":"COUNT","rule":"slotledger","detail":"Expected [ticket, ticket], found [ticket]"}],"rendered":"林岚 将 TK-204 转给了 周宁。"},{"id":"case-sensitive","verdict":"BLOCK","defects":[{"key":"queue.other","code":"COUNT","rule":"slotledger","detail":"Expected [count, recipient], found [Count, recipient]"}],"rendered":"林岚 将 TK-204 转给了 周宁。"},{"id":"missing-branch","verdict":"BLOCK","defects":[{"key":"queue.other","code":"MISSING","rule":"branchmatrix","detail":"No entry"}],"rendered":"林岚 将 TK-204 转给了 周宁。"},{"id":"empty-branch","verdict":"BLOCK","defects":[{"key":"queue.one","code":"EMPTY","rule":"branchmatrix","detail":"No usable text"}],"rendered":"林岚 将 TK-204 转给了 周宁。"},{"id":"extra-key","verdict":"BLOCK","defects":[{"key":"queue.zero","code":"EXTRA","rule":"branchmatrix","detail":"Not part of the source contract"}],"rendered":"林岚 将 TK-204 转给了 周宁。"},{"id":"cross-branch","verdict":"BLOCK","defects":[{"key":"queue.one","code":"COUNT","rule":"slotledger","detail":"Expected [count, recipient], found [recipient]"},{"key":"queue.other","code":"COUNT","rule":"slotledger","detail":"Expected [count, recipient], found [count, count, recipient]"}],"rendered":"林岚 将 TK-204 转给了 周宁。"},{"id":"compound","verdict":"BLOCK","defects":[{"key":"handoff","code":"FRAME","rule":"relaydirection","detail":"Unknown wording. Send to bilingual review."},{"key":"reminder","code":"SYNTAX","rule":"slotledger","detail":"Malformed or non-ASCII braces"}],"rendered":"TK-204 来自 林岚，交给 周宁。"},{"id":"outside-scope","verdict":"PASS","defects":[],"rendered":"林岚 将 TK-204 转给了 周宁。"}]},"pin":{"byteSha256":"441d54d2a4a0540e71a9e7a16c05a7e2dfb06e50ff21014b0d6e749db05c3601","stateRoot":"sha256-80a38713b8bbf5697c6e70bdc78468ce908dde3540e21ca7906511a939c6bcf7"}}
+const $=id=>document.getElementById(id)
+function update(){
+ const handoff=$('target').value
+ const result=inspect(catalog.en,{...catalog.zh,handoff},rules)
+ $('rendered').textContent=handoff.replace(/\{(\w+)\}/g,(m,k)=>Object.hasOwn(catalog.sample,k)?catalog.sample[k]:m)
+ $('verdict').textContent=result.verdict
+ $('verdict').dataset.state=result.verdict
+ const text={ROLE:'Matching tokens, wrong roles. 文案中的角色错位。',FRAME:'New frame. Route to a bilingual reviewer. 句式未收录，请人工复核。',COUNT:'A token is missing, changed or repeated. 变量名称或数量不符。',SYNTAX:'Broken token syntax. 检查括号是否为半角并配对。',EMPTY:'Empty entry. 文案不能为空。'}
+ $('reason').textContent=text[result.defects[0]?.code]??'Matches an approved direction. 交接方向与约定一致。'
+}
+function choose(){
+ const item=catalog.cases[Number($('scenario').value)]
+ $('target').value=item.patch.handoff??catalog.zh.handoff
+ update()
+}
+$('scenario').onchange=choose
+$('target').oninput=update
+$('pin').textContent=pin.byteSha256
+for(const [term,link] of Object.entries(report.links)){
+ const p=document.createElement('p')
+ const a=document.createElement('a')
+ a.href='proof/'+term+'.verify.json'
+ a.textContent=term+' · '+link.receipt
+ p.append(a)
+ $('links').append(p)
+}
+for(const r of report.rows){
+ const p=document.createElement('p')
+ p.textContent=r.verdict+' · '+r.id+' '+r.defects.map(d=>d.code).join(', ')
+ $('cases').append(p)
+}
+choose()
+</script>
+</html>

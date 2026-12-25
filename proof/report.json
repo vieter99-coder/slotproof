@@ -1,0 +1,204 @@
+{
+  "links": {
+    "relaydirection": {
+      "objectId": "sha256-6f4d56af2a787f10ff1aee9f051735986a3284a0d46d0a4dfcda24d2bdc9b0d9",
+      "receipt": "qr_60e7c94cea56490eb8cd4168"
+    },
+    "slotledger": {
+      "objectId": "sha256-526a7ceb04fe57afa57368716bca8ff1333f6b6ffd6f398fad78a9c9971d1238",
+      "receipt": "qr_dffba8cc1b554976acca3f12"
+    },
+    "branchmatrix": {
+      "objectId": "sha256-21a3465a3fa454cd74057977c29c5723b7976be3fa9cf06c7a0dcfa33a97ccc1",
+      "receipt": "qr_810ac3b6c70d41a384586397"
+    }
+  },
+  "rows": [
+    {
+      "id": "direct",
+      "verdict": "PASS",
+      "defects": [],
+      "rendered": "林岚 将 TK-204 转给了 周宁。"
+    },
+    {
+      "id": "recipient-first",
+      "verdict": "PASS",
+      "defects": [],
+      "rendered": "周宁 收到了 林岚 转来的 TK-204。"
+    },
+    {
+      "id": "roles-reversed",
+      "verdict": "BLOCK",
+      "defects": [
+        {
+          "key": "handoff",
+          "code": "ROLE",
+          "rule": "relaydirection",
+          "detail": "Expected sender → ticket → recipient, found recipient → ticket → sender"
+        }
+      ],
+      "rendered": "周宁 将 TK-204 转给了 林岚。"
+    },
+    {
+      "id": "recipient-first-reversed",
+      "verdict": "BLOCK",
+      "defects": [
+        {
+          "key": "handoff",
+          "code": "ROLE",
+          "rule": "relaydirection",
+          "detail": "Expected recipient → sender → ticket, found sender → recipient → ticket"
+        }
+      ],
+      "rendered": "林岚 收到了 周宁 转来的 TK-204。"
+    },
+    {
+      "id": "ticket-as-actor",
+      "verdict": "BLOCK",
+      "defects": [
+        {
+          "key": "handoff",
+          "code": "ROLE",
+          "rule": "relaydirection",
+          "detail": "Expected sender → ticket → recipient, found ticket → sender → recipient"
+        }
+      ],
+      "rendered": "TK-204 将 林岚 转给了 周宁。"
+    },
+    {
+      "id": "novel-phrasing",
+      "verdict": "REVIEW",
+      "defects": [
+        {
+          "key": "handoff",
+          "code": "FRAME",
+          "rule": "relaydirection",
+          "detail": "Unknown wording. Send to bilingual review."
+        }
+      ],
+      "rendered": "TK-204 由 林岚 交接给 周宁。"
+    },
+    {
+      "id": "wide-braces",
+      "verdict": "BLOCK",
+      "defects": [
+        {
+          "key": "queue.one",
+          "code": "SYNTAX",
+          "rule": "slotledger",
+          "detail": "Malformed or non-ASCII braces"
+        }
+      ],
+      "rendered": "林岚 将 TK-204 转给了 周宁。"
+    },
+    {
+      "id": "repeated-slot",
+      "verdict": "BLOCK",
+      "defects": [
+        {
+          "key": "reminder",
+          "code": "COUNT",
+          "rule": "slotledger",
+          "detail": "Expected [ticket, ticket], found [ticket]"
+        }
+      ],
+      "rendered": "林岚 将 TK-204 转给了 周宁。"
+    },
+    {
+      "id": "case-sensitive",
+      "verdict": "BLOCK",
+      "defects": [
+        {
+          "key": "queue.other",
+          "code": "COUNT",
+          "rule": "slotledger",
+          "detail": "Expected [count, recipient], found [Count, recipient]"
+        }
+      ],
+      "rendered": "林岚 将 TK-204 转给了 周宁。"
+    },
+    {
+      "id": "missing-branch",
+      "verdict": "BLOCK",
+      "defects": [
+        {
+          "key": "queue.other",
+          "code": "MISSING",
+          "rule": "branchmatrix",
+          "detail": "No entry"
+        }
+      ],
+      "rendered": "林岚 将 TK-204 转给了 周宁。"
+    },
+    {
+      "id": "empty-branch",
+      "verdict": "BLOCK",
+      "defects": [
+        {
+          "key": "queue.one",
+          "code": "EMPTY",
+          "rule": "branchmatrix",
+          "detail": "No usable text"
+        }
+      ],
+      "rendered": "林岚 将 TK-204 转给了 周宁。"
+    },
+    {
+      "id": "extra-key",
+      "verdict": "BLOCK",
+      "defects": [
+        {
+          "key": "queue.zero",
+          "code": "EXTRA",
+          "rule": "branchmatrix",
+          "detail": "Not part of the source contract"
+        }
+      ],
+      "rendered": "林岚 将 TK-204 转给了 周宁。"
+    },
+    {
+      "id": "cross-branch",
+      "verdict": "BLOCK",
+      "defects": [
+        {
+          "key": "queue.one",
+          "code": "COUNT",
+          "rule": "slotledger",
+          "detail": "Expected [count, recipient], found [recipient]"
+        },
+        {
+          "key": "queue.other",
+          "code": "COUNT",
+          "rule": "slotledger",
+          "detail": "Expected [count, recipient], found [count, count, recipient]"
+        }
+      ],
+      "rendered": "林岚 将 TK-204 转给了 周宁。"
+    },
+    {
+      "id": "compound",
+      "verdict": "BLOCK",
+      "defects": [
+        {
+          "key": "handoff",
+          "code": "FRAME",
+          "rule": "relaydirection",
+          "detail": "Unknown wording. Send to bilingual review."
+        },
+        {
+          "key": "reminder",
+          "code": "SYNTAX",
+          "rule": "slotledger",
+          "detail": "Malformed or non-ASCII braces"
+        }
+      ],
+      "rendered": "TK-204 来自 林岚，交给 周宁。"
+    },
+    {
+      "id": "outside-scope",
+      "verdict": "PASS",
+      "defects": [],
+      "rendered": "林岚 将 TK-204 转给了 周宁。"
+    }
+  ]
+}

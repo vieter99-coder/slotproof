@@ -1,0 +1,32 @@
+{
+  "en": {
+    "handoff": "{sender} assigned {ticket} to {recipient}.",
+    "queue.one": "{recipient} has {count} open ticket.",
+    "queue.other": "{recipient} has {count} open tickets.",
+    "reminder": "Open {ticket}. Include {ticket} in the reply."
+  },
+  "zh": {
+    "handoff": "{sender} 将 {ticket} 转给了 {recipient}。",
+    "queue.one": "{recipient} 有 {count} 张待处理工单。",
+    "queue.other": "{recipient} 有 {count} 张待处理工单。",
+    "reminder": "打开 {ticket}，回复时附上 {ticket}。"
+  },
+  "sample": {"sender":"林岚","recipient":"周宁","ticket":"TK-204","count":"3"},
+  "cases": [
+    {"id":"direct","patch":{},"expect":"PASS","codes":[]},
+    {"id":"recipient-first","patch":{"handoff":"{recipient} 收到了 {sender} 转来的 {ticket}。"},"expect":"PASS","codes":[]},
+    {"id":"roles-reversed","patch":{"handoff":"{recipient} 将 {ticket} 转给了 {sender}。"},"expect":"BLOCK","codes":["ROLE"]},
+    {"id":"recipient-first-reversed","patch":{"handoff":"{sender} 收到了 {recipient} 转来的 {ticket}。"},"expect":"BLOCK","codes":["ROLE"]},
+    {"id":"ticket-as-actor","patch":{"handoff":"{ticket} 将 {sender} 转给了 {recipient}。"},"expect":"BLOCK","codes":["ROLE"]},
+    {"id":"novel-phrasing","patch":{"handoff":"{ticket} 由 {sender} 交接给 {recipient}。"},"expect":"REVIEW","codes":["FRAME"]},
+    {"id":"wide-braces","patch":{"queue.one":"{recipient} 有 ｛count｝ 张待处理工单。"},"expect":"BLOCK","codes":["SYNTAX"]},
+    {"id":"repeated-slot","patch":{"reminder":"打开 {ticket}，回复时附上工单号。"},"expect":"BLOCK","codes":["COUNT"]},
+    {"id":"case-sensitive","patch":{"queue.other":"{recipient} 有 {Count} 张待处理工单。"},"expect":"BLOCK","codes":["COUNT"]},
+    {"id":"missing-branch","patch":{"queue.other":null},"expect":"BLOCK","codes":["MISSING"]},
+    {"id":"empty-branch","patch":{"queue.one":"   "},"expect":"BLOCK","codes":["EMPTY"]},
+    {"id":"extra-key","patch":{"queue.zero":"暂无待处理工单。"},"expect":"BLOCK","codes":["EXTRA"]},
+    {"id":"cross-branch","patch":{"queue.one":"{recipient} 有待处理工单。","queue.other":"{recipient} 有 {count} 张待处理工单，合计 {count} 张。"},"expect":"BLOCK","codes":["COUNT","COUNT"]},
+    {"id":"compound","patch":{"handoff":"{ticket} 来自 {sender}，交给 {recipient}。","reminder":"打开 {{ticket}}。"},"expect":"BLOCK","codes":["FRAME","SYNTAX"]},
+    {"id":"outside-scope","patch":{"queue.one":"{recipient} 已完成 {count} 张工单。"},"expect":"PASS","codes":[]}
+  ]
+}

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>SlotProof · 谁把工单给了谁？</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f5f1;color:#1a332f;font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:950px;padding:25px;margin:auto}
+header,footer,.top,.path{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid #ccd5d0;padding-bottom:16px}
+b{font-size:22px;letter-spacing:-.7px}
+small,code,select,textarea,#verdict{font-family:Consolas,monospace}
+small{color:#42615b;letter-spacing:1.35px;font-size:12px}
+h1{font-size:clamp(31px,5vw,52px);letter-spacing:-1.6px;line-height:1.08;margin:32px 0 12px}
+p{margin:8px 0 20px}
+.area{padding:24px;background:white;border:1px solid #d8dfdb;border-radius:16px;margin:20px 0}
+select,textarea{padding:11px;border:1px solid #acbdb5;border-radius:6px;background:#fbfcfa;color:inherit;max-width:100%;font-size:16px}
+textarea{display:block;width:100%;line-height:1.55;resize:vertical;margin:7px 0 17px}
+.path{gap:18px;padding:22px 0}
+.person{padding:10px 16px;border-radius:8px;text-align:center;background:#eff6f3;min-width:110px}
+.arrow{flex:1;text-align:center;font-weight:600;border-bottom:2px solid #17765f;position:relative;margin-bottom:18px}
+.arrow:after{content:"";position:absolute;right:-1px;bottom:-6px;border-left:10px solid #17765f;border-block:5px solid transparent}
+.tip{font-size:14px;color:#52665f;margin-bottom:0}
+#verdict{font-weight:bold;padding:5px 12px;border-radius:8px;font-size:14px;color:#12694d;background:#e5f6ed}
+#verdict[data-state="BLOCK"]{color:#982d21;background:#ffe6df}
+#verdict[data-state="REVIEW"]{color:#765500;background:#fff1c8}
+#rendered{font-size:21px;margin-bottom:8px;font-weight:600}
+#reason{margin:0}
+details{margin:14px 0;overflow-wrap:anywhere}
+summary{cursor:pointer;font-weight:600}
+code{font-size:14px;overflow-wrap:anywhere}
+footer{margin:30px 0}a{color:#16604e}
+@media(max-width:580px){main{padding:16px}.area{padding:16px}.person{min-width:74px;padding:8px}.path{gap:9px}.top,footer{align-items:flex-start;flex-direction:column}}
+</style>
+<main>
+<header><b>SlotProof</b><small>EN → 简中 &nbsp; / &nbsp; OFFLINE</small></header>
+<h1>Who handed it to whom?</h1>
+<p>Three perfectly matched placeholders can still send a ticket the wrong way.<br><span lang="zh">变量一个没少，交接方向却可能翻反。切换示例或直接编辑中文文案。</span></p>
+<section class="area">
+<div class="top"><small>EXPECTED HANDOFF · 预期方向</small>
+<select aria-label="Scenario" id="scenario"><option value="2">Swapped roles · 方向颠倒</option><option value="0">Sender first · 发送人在前</option><option value="1">Recipient first · 接收人在前</option><option value="3">Swapped recipient first · 接收句颠倒</option><option value="5">New wording · 新句式</option></select></div>
+<div class="path"><div class="person"><b>林岚</b><br><small>SENDER</small></div><div class="arrow">TK-204</div><div class="person"><b>周宁</b><br><small>RECIPIENT</small></div></div>
+<small>ENGLISH SOURCE</small><p><code>{sender} assigned {ticket} to {recipient}.</code></p>
+<label for="target"><small>EDIT TRANSLATION · 修改译文</small></label>
+<textarea id="target" rows="2" lang="zh" maxlength="500" spellcheck="false"></textarea>
+<div aria-live="polite"><div class="top"><small>RENDERED · 实际显示</small><span id="verdict"></span></div>
+<p id="rendered" lang="zh"></p><p id="reason"></p></div>
+</section>
+<details open><summary>What did Knolo verify?</summary>
+<p class="tip">The saved receipts link three rule lookups to this image. The browser runs a local copy of those rules. Your edits stay here and do not create a new receipt. A pass covers slots, branch coverage and two handoff frames. It cannot certify meaning in other messages.</p>
+<div id="links"></div><p><small>IMAGE SHA-256</small><br><code id="pin"></code></p></details>
+<details><summary>All 15 fixture decisions · 全部样例</summary><div id="cases"></div></details>
+<footer><small>ORIGINAL SYNTHETIC DATA</small><a href="README.md">Reproduce with Node.js ↗</a></footer>
+</main>
+<script>
+/* RULE ENGINE */
+const {rules,catalog,report,pin}=/* DEMO DATA */
+const $=id=>document.getElementById(id)
+function update(){
+ const handoff=$('target').value
+ const result=inspect(catalog.en,{...catalog.zh,handoff},rules)
+ $('rendered').textContent=handoff.replace(/\{(\w+)\}/g,(m,k)=>Object.hasOwn(catalog.sample,k)?catalog.sample[k]:m)
+ $('verdict').textContent=result.verdict
+ $('verdict').dataset.state=result.verdict
+ const text={ROLE:'Matching tokens, wrong roles. 文案中的角色错位。',FRAME:'New frame. Route to a bilingual reviewer. 句式未收录，请人工复核。',COUNT:'A token is missing, changed or repeated. 变量名称或数量不符。',SYNTAX:'Broken token syntax. 检查括号是否为半角并配对。',EMPTY:'Empty entry. 文案不能为空。'}
+ $('reason').textContent=text[result.defects[0]?.code]??'Matches an approved direction. 交接方向与约定一致。'
+}
+function choose(){
+ const item=catalog.cases[Number($('scenario').value)]
+ $('target').value=item.patch.handoff??catalog.zh.handoff
+ update()
+}
+$('scenario').onchange=choose
+$('target').oninput=update
+$('pin').textContent=pin.byteSha256
+for(const [term,link] of Object.entries(report.links)){
+ const p=document.createElement('p')
+ const a=document.createElement('a')
+ a.href='proof/'+term+'.verify.json'
+ a.textContent=term+' · '+link.receipt
+ p.append(a)
+ $('links').append(p)
+}
+for(const r of report.rows){
+ const p=document.createElement('p')
+ p.textContent=r.verdict+' · '+r.id+' '+r.defects.map(d=>d.code).join(', ')
+ $('cases').append(p)
+}
+choose()
+</script>
+</html>
